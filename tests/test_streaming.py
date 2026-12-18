@@ -14,6 +14,7 @@ from pipecat.frames.frames import (
     STTUpdateSettingsFrame,
     TranscriptionFinalizedFrame,
     TranscriptionFrame,
+    UserStoppedSpeakingFrame,
     UserTurnResponseCancelFrame,
     VADUserStoppedSpeakingFrame,
 )
@@ -215,6 +216,40 @@ async def test_turns_drop_mid_turn_salvages_and_reconnects():
     assert not finals[0].finalized
     assert len(of(down, ProposedUserStoppedSpeakingFrame)) == 1
     assert len(rec.paths) == 2
+
+
+async def test_turns_settings_update_mid_turn_waits_for_turn_end():
+    async def script(ws, event, rec):
+        kind, n = event
+        if kind != "audio" or len(rec.paths) > 1:
+            return
+        if n == 1:
+            await send(ws, type="turn_start")
+            await send(ws, type="turn_end_candidate", text="book a table", language="en")
+        elif n == 6:
+            await send(ws, type="turn_end_candidate", text="book a table for two", language="en")
+            await send(ws, type="turn_end")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8TurnsSTTService(api_key="k", base_url=url)
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(4),
+                SleepFrame(sleep=0.1),
+                STTUpdateSettingsFrame(delta=Reson8TurnsSTTService.Settings(language="de")),
+                *audio(20),
+                SleepFrame(sleep=0.2),
+                UserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.2),
+            ],
+        )
+    finals = of(down, TranscriptionFrame)
+    assert [f.text for f in finals] == ["book a table for two"]
+    assert finals[0].finalized
+    assert len(of(down, ProposedUserStoppedSpeakingFrame)) == 1
+    assert len(rec.paths) == 2
+    assert query(rec, 1)["language"] == "de"
 
 
 async def test_token_provider_called_per_connection():

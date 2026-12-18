@@ -399,6 +399,8 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         self._candidate = None
         self._last_send_time = time.monotonic()
         if not self._vad_force_turn_endpoint:
+            # A reconnect would drop the turn; UserStoppedSpeakingFrame re-enables it.
+            self._can_reconnect = False
             await self.broadcast_frame(ProposedUserStartedSpeakingFrame)
         await self._call_event_handler("on_turn_start")
 
