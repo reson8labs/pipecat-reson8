@@ -1,0 +1,39 @@
+version: 2
+updates:
+  # Only routine version updates use the cooldown and groups below.
+  # Major upgrades get individual PRs, except Pipecat. Security updates run independently.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Amsterdam
+    cooldown:
+      default-days: 7
+    # Keep compatible ranges in pyproject.toml when a lockfile update suffices.
+    versioning-strategy: increase-if-necessary
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pipecat:
+        patterns: ["pipecat-ai"]
+      uv:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Amsterdam
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

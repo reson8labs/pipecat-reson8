@@ -1,0 +1,113 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+  id-token: write
+
+jobs:
+  review:
+    name: Claude code review
+    # Fork PRs get no secrets; bots (Dependabot, release-please) are skipped.
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Hide previous Claude review comments
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --paginate \
+            --jq '.[] | select(.user.login == "claude[bot]") | .node_id + " " + (.body | capture("actions/runs/(?<run>[0-9]+)"; "g").run // "none")' |
+          sort -u |
+          while read -r node_id run_id; do
+            # Only hide comments posted by this workflow, not @claude mention replies
+            if [ "$run_id" = "none" ]; then continue; fi
+            workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.name' 2>/dev/null || echo "unknown")
+            if [ "$workflow" != "$GITHUB_WORKFLOW" ]; then continue; fi
+            # shellcheck disable=SC2016
+            gh api graphql \
+              -f query='mutation($id: ID!) { minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) { minimizedComment { isMinimized } } }' \
+              -f id="$node_id" ||
+              echo "::warning::Failed to minimize comment $node_id"
+          done
+
+      - uses: anthropics/claude-code-action@v1.0.296
+        timeout-minutes: 15
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            This repository is pipecat-reson8, a public Python package on PyPI
+            that adds a Reson8 speech-to-text service to Pipecat. Review this PR
+            and report only specific, actionable findings in these areas:
+
+            1. Business logic: how audio reaches the Reson8 API and how results
+               come back as Pipecat frames. That covers interim and final
+               transcripts, finalization and turn handling, reconnects, message
+               ordering, sample rate and encoding, and cleanup when the pipeline
+               stops or is cancelled.
+            2. API boundaries: the package's public exports, constructor
+               parameters and defaults, and breaking changes for its users; how
+               Pipecat base-class hooks and frames are used, within the
+               pipecat-ai range in pyproject.toml; the requests and messages
+               exchanged with the Reson8 HTTP and WebSocket API.
+            3. Security: API key handling (never logged, only sent to the
+               configured endpoint over TLS), URL construction, trust in data
+               from the server, new dependencies, and changes to GitHub Actions
+               workflows (permissions, untrusted input, secrets).
+
+            CI already runs ruff (format and lint), ty, pytest on Python 3.11 to
+            3.14, and a package build. Don't report anything these checks catch.
+
+            Only report issues introduced or made worse by this PR's changes, not
+            pre-existing code. Before reporting a finding, read enough of the
+            code beyond the diff to confirm it is real. If you cannot point to a
+            concrete failure scenario, do not report it.
+
+            Check previous Claude review comments on this PR (gh pr view
+            --comments). If a previous finding is still unaddressed, repeat it
+            marked "(still open)" with the same title; drop findings that have
+            been fixed or that a maintainer has answered.
+
+            Leave out:
+            - Style, naming, formatting and other nits
+            - Praise, summaries, or explanations of what the code does
+            - General best-practice suggestions without a concrete failure
+            - Notes about your review process
+
+            Write every finding into your single review comment as one markdown
+            list, most severe first. Format each item as:
+            - **[critical|major|minor] Short title** — **`path/to/file.py:123`** —
+              the problem in one sentence. Fix: the concrete change.
+
+            The comment must contain nothing except that list. If nothing
+            actionable is found, make your review comment exactly:
+            "No issues found ✓"
+
+          claude_args: |
+            --allowedTools "Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --model claude-opus-5-5
