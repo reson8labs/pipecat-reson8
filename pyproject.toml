@@ -76,7 +76,12 @@ error-on-warning = true
 [tool.pytest.ini_options]
 minversion = "9.2"
 testpaths = ["tests"]
+markers = ["e2e: live tests against Reson8, run with -m e2e; need RESON8_API_KEY"]
+filterwarnings = [
+    "ignore:websockets.WebSocketServerProtocol is deprecated:DeprecationWarning",
+    "ignore:websockets.legacy is deprecated:DeprecationWarning",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not e2e"]
 xfail_strict = true

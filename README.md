@@ -179,6 +179,8 @@ uv run pytest
 
 The tests run each service in a real Pipecat pipeline against a local fake Reson8 that speaks the documented websocket and REST protocols. They need no API key.
 
+The end-to-end tests run a Pipecat voice bot against the live Reson8 API and need `RESON8_API_KEY`: `uv run pytest -m e2e -rP`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full set of checks and the release process. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License

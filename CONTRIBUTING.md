@@ -24,6 +24,16 @@ To run the formatter and linter on every commit, install the pre-commit hooks.
 uvx pre-commit install
 ```
 
+## End-to-end tests
+
+The tests in `tests/e2e` run a Pipecat voice bot against the live Reson8 API.
+`uv run pytest` skips them. To run them, put `RESON8_API_KEY` in `.env` and
+run the following command.
+
+```sh
+uv run pytest -m e2e -rP
+```
+
 ## Dependencies
 
 Change dependencies with `uv add` and `uv remove`, and commit the updated
