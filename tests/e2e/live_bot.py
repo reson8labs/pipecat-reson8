@@ -42,6 +42,7 @@ from pipecat.serializers.base_serializer import FrameSerializer
 from pipecat.serializers.protobuf import ProtobufFrameSerializer
 from pipecat.serializers.twilio import TwilioFrameSerializer
 from pipecat.services.llm_service import LLMService
+from pipecat.services.settings import LLMSettings
 from pipecat.services.stt_service import STTService
 from pipecat.transports.websocket.server import (
     SingleClientWebsocketServerParams,
@@ -152,6 +153,22 @@ def _last_user_text(context: LLMContext) -> str:
 
 class EchoLLM(LLMService):
     """Answers each user turn with "You said: <the user's words>"."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            settings=LLMSettings(
+                model=None,
+                temperature=None,
+                max_tokens=None,
+                top_p=None,
+                top_k=None,
+                frequency_penalty=None,
+                presence_penalty=None,
+                seed=None,
+                filter_incomplete_user_turns=None,
+                user_turn_completion_config=None,
+            )
+        )
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
