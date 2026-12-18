@@ -117,7 +117,7 @@ jobs:
           if-no-files-found: error
 
   e2e:
-    name: E2E test
+    name: Test E2E
     # Fork and Dependabot PRs get no secrets. Keep in sync with ci-passed.
     if: >-
       github.event_name != 'pull_request' ||
