@@ -1,13 +1,13 @@
 [project]
 name = "pipecat-reson8"
 version = "0.0.0"
-description = "Reson8 speech-to-text service for Pipecat"
+description = "Reson8 speech-to-text for Pipecat: turn detection, realtime, prerecorded, custom vocabulary"
 readme = "README.md"
 license = "BSD-2-Clause"
 license-files = ["LICENSE"]
-authors = [{ name = "Reson8 Labs" }]
+authors = [{ name = "Resonate Labs B.V." }]
 requires-python = ">=3.11"
-keywords = ["pipecat", "reson8", "speech-to-text", "stt", "voice-agents"]
+keywords = ["pipecat", "reson8", "speech-to-text", "stt", "voice-ai", "turn-detection"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -22,7 +22,17 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pipecat-ai>=1.19.0",
+    "pipecat-ai[websocket]>=1.17,<2",
+    "aiohttp>=3.9",
+]
+
+[project.optional-dependencies]
+try = ["pipecat-ai[local]>=1.17,<2", "python-dotenv"]
+examples = [
+    "pipecat-ai[openai,cartesia,silero,webrtc,runner]>=1.17,<2",
+    "python-dotenv",
+    "fastapi",
+    "uvicorn",
 ]
 
 [project.urls]
@@ -35,6 +45,7 @@ Changelog = "https://github.com/reson8labs/pipecat-reson8/blob/main/CHANGELOG.md
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",
     "ty>=1.5.0",
 ]
@@ -64,5 +75,7 @@ error-on-warning = true
 [tool.pytest.ini_options]
 minversion = "9.2"
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 xfail_strict = true
