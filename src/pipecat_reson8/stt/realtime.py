@@ -314,11 +314,13 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
             return
         self._pending_flush_id = None
         held, self._held_finals = self._held_finals, []
+        # VAD start clears the request: a flush the user talked past finalizes nothing.
+        finalize = self._finalize_requested
         self.confirm_finalize()
         if not held:
             await self._push_transcription_finalized()
         for index, item in enumerate(held):
-            await self._push_final(item, finalized=index == len(held) - 1)
+            await self._push_final(item, finalized=finalize and index == len(held) - 1)
         self._flush_done.set()
         await self._call_event_handler("on_flush_complete")
 

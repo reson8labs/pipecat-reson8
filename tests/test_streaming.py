@@ -1,5 +1,6 @@
 """Turns and realtime services in a real Pipecat pipeline against a fake Reson8."""
 
+import asyncio
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -16,6 +17,7 @@ from pipecat.frames.frames import (
     TranscriptionFrame,
     UserStoppedSpeakingFrame,
     UserTurnResponseCancelFrame,
+    VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
 )
 from pipecat.tests.utils import SleepFrame, run_test
@@ -404,6 +406,32 @@ async def test_realtime_empty_flush_confirms_finalization():
             ],
         )
     assert of(down, TranscriptionFinalizedFrame)
+
+
+async def test_realtime_flush_talked_past_finalizes_nothing():
+    async def script(ws, event, rec):
+        kind, value = event
+        if kind == "control" and value.get("type") == "flush_request":
+            await asyncio.sleep(0.15)
+            await send(ws, type="transcript", text="first part", is_final=True, language="en")
+            await send(ws, type="flush_confirmation", id=value.get("id"))
+
+    async with fake_ws(script) as (url, _rec):
+        stt = Reson8RealtimeSTTService(api_key="k", base_url=url)
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(4),
+                SleepFrame(sleep=0.1),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.05),
+                VADUserStartedSpeakingFrame(),
+                SleepFrame(sleep=0.3),
+            ],
+        )
+    finals = of(down, TranscriptionFrame)
+    assert [f.text for f in finals] == ["first part"]
+    assert not finals[0].finalized
 
 
 async def test_realtime_flushes_on_end():
