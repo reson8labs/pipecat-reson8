@@ -4,11 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 9 * * *"
+      timezone: Europe/Amsterdam
+  workflow_dispatch:
   workflow_call:
     inputs:
       release_tag:
         description: Release tag to verify and build for PyPI.
         type: string
+        required: true
+    secrets:
+      RESON8_E2E_API_KEY:
         required: true
 
 permissions: {}
@@ -109,14 +116,50 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  e2e:
+    name: E2E test
+    # Fork and Dependabot PRs get no secrets. Keep in sync with ci-passed.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: e2e
+      deployment: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          checksum: ${{ env.UV_CHECKSUM }}
+          enable-cache: true
+      - name: Run the e2e tests
+        run: uv run pytest -m e2e -rP
+        env:
+          RESON8_API_KEY: ${{ secrets.RESON8_E2E_API_KEY }}
+
   ci-passed:
     name: CI passed
     if: always()
-    needs: [lint, test, build]
+    needs: [lint, test, build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions: {}
     steps:
       - name: Fail unless every job succeeded
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        # e2e may only be skipped where its own `if` skips it.
+        if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+          needs.lint.result == 'skipped' || needs.test.result == 'skipped' ||
+          needs.build.result == 'skipped' ||
+          (needs.e2e.result == 'skipped' && (github.event_name != 'pull_request' ||
+          (github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor != 'dependabot[bot]')))
         run: exit 1
