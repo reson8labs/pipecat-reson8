@@ -40,7 +40,7 @@ uv run --extra try examples/try_reson8.py   # asks for your key the first time
 | `try_reson8.py file call.wav --compare` | Transcribes a recording with `rumble-2` and `rumble-2-flash` side by side |
 | `try_reson8.py check` / `devices` | Checks the key / lists microphones |
 
-Options: `--language en` (or `nl,en`), `--phrases "Reson8,Pipecat"`, `--model resonant-1`, `--final 0.4`, `--fillers clean`, `--device N`.
+Options: `--language en` (or `nl,en`), `--phrases "Reson8,Pipecat"`, `--final 0.4`, `--fillers clean`, `--device N`.
 
 ## Pick a service
 
@@ -62,16 +62,15 @@ Each has a runnable example in [`examples/`](examples).
 |---|---|---|---|---|---|
 | `rumble-2` (default) | ✓ | ✓ | ✓ | 56 | Most accurate. Number formatting. |
 | `rumble-2-flash` | | | ✓ | 45 | Fastest. Plain text only: no diarization, timestamps, words, phrases, custom models, filler or number options. |
-| `resonant-1` | ✓ | ✓ | ✓ | 10 | Deprecated. The only model with `patterns`. |
 
-The package defaults to `rumble-2`, which Reson8 recommends, rather than the API's own default of `resonant-1`.
+The package defaults to `rumble-2`, which Reson8 recommends.
 
 Settings are checked against the model when a service is created and when settings change mid-call. A setting the model doesn't support raises `Reson8ConfigError` with what to use instead, rather than failing at connection time. A rejected mid-call update leaves the live connection unchanged. A model released after this package version is passed through with a warning.
 
 ```python
 from pipecat_reson8 import MODELS, models_for
 
-models_for("turns")  # ['rumble-2', 'resonant-1']
+models_for("prerecorded")  # ['rumble-2', 'rumble-2-flash']
 "ta" in MODELS["rumble-2"].languages  # True
 ```
 
@@ -87,12 +86,11 @@ Every service takes `settings=<Service>.Settings(...)`, and every field can be c
 | `phrases` | all | Up to 250 terms to bias toward |
 | `custom_model_id` | all | A managed vocabulary of up to 50,000 phrases |
 | `bias_strength` | all | Default 0.45. Raise only if terms are still missed |
-| `patterns` | all, `resonant-1` | Structured tokens such as `AMZ[0-9]{6}`. Not with phrases or custom models. Set only while the token is expected |
 | `filler_mode` | all | `clean`, `natural` (default) or `verbatim` |
 | `number_format` | all, `rumble-2` | `digits` (default) or `words` |
 | `include_words`, `include_confidence` | all | Word timings and confidence in each frame's `result` |
-| `eager_turn_probability` | turns | When early candidates arrive. `rumble-2` 0.3, `resonant-1` 0.5 |
-| `final_turn_probability` | turns | When a turn is committed. `rumble-2` 0.5, `resonant-1` 0.92 |
+| `eager_turn_probability` | turns | When early candidates arrive. `rumble-2` default 0.3 |
+| `final_turn_probability` | turns | When a turn is committed. `rumble-2` default 0.5 |
 | `interim_results` | realtime | Interim transcripts. Default on |
 | `diarize`, `max_speakers` | realtime, prerecorded | Speaker labels, up to 8 speakers |
 | `extra` | all | Other query parameters, passed through as-is |

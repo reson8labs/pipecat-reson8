@@ -211,12 +211,11 @@ async def test_client_custom_models_and_sync():
 
 
 def test_model_registry():
-    assert set(MODELS) == {"rumble-2", "rumble-2-flash", "resonant-1"}
-    assert models_for("turns") == ["rumble-2", "resonant-1"]
-    assert models_for("prerecorded") == ["rumble-2", "rumble-2-flash", "resonant-1"]
+    assert set(MODELS) == {"rumble-2", "rumble-2-flash"}
+    assert models_for("turns") == ["rumble-2"]
+    assert models_for("prerecorded") == ["rumble-2", "rumble-2-flash"]
     assert len(MODELS["rumble-2"].languages) == 56
     assert len(MODELS["rumble-2-flash"].languages) == 45
-    assert len(MODELS["resonant-1"].languages) == 10
 
 
 def test_unknown_model_passes_through():

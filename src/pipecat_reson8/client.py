@@ -259,7 +259,6 @@ class Reson8Client:
         diarize: bool = False,
         max_speakers: int | None = None,
         phrases: Sequence[str] | None = None,
-        patterns: Sequence[str] | None = None,
         custom_model_id: str | None = None,
         bias_strength: float | None = None,
         filler_mode: str | None = None,
@@ -277,8 +276,8 @@ class Reson8Client:
         Args:
             audio: Audio bytes, or the path of a file (streamed from disk, up
                 to 1 GB).
-            model: ``rumble-2`` (default), ``rumble-2-flash`` (fastest, plain
-                text only) or ``resonant-1`` (deprecated).
+            model: ``rumble-2`` (default) or ``rumble-2-flash`` (fastest, plain
+                text only).
             language: The audio's language. Pinning one gives the best quality.
             languages: Candidate languages, auto-detected per stretch of audio.
             encoding: ``pcm_s16le``, ``mulaw`` or ``alaw`` for raw audio, with
@@ -289,7 +288,6 @@ class Reson8Client:
             diarize: Split the transcript into per-speaker segments.
             max_speakers: Upper bound on distinct speakers (1-8).
             phrases: Up to 250 terms to bias recognition toward.
-            patterns: Shapes of structured tokens to recover (``resonant-1``).
             custom_model_id: A custom model to bias toward.
             bias_strength: Biasing strength. Reson8's default is 0.45.
             filler_mode: ``clean``, ``natural`` or ``verbatim``.
@@ -315,7 +313,6 @@ class Reson8Client:
             "model": model,
             "language": language_codes(language, languages),
             "phrases": list(phrases or []),
-            "patterns": list(patterns or []),
             "custom_model_id": custom_model_id,
             "bias_strength": bias_strength,
             "filler_mode": filler_mode,

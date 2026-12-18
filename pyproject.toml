@@ -22,7 +22,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pipecat-ai[websocket]>=1.17,<2",
+    "pipecat-ai>=1.17,<2",
     "aiohttp>=3.9",
 ]
 
@@ -44,6 +44,7 @@ Changelog = "https://github.com/reson8labs/pipecat-reson8/blob/main/CHANGELOG.md
 
 [dependency-groups]
 dev = [
+    "fastapi>=0.168.3",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",

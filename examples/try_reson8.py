@@ -22,7 +22,7 @@ Commands:
     python examples/try_reson8.py devices          # list microphones
 
 Useful options: --language en (repeat or comma-separate for several),
---phrases "Reson8,Pipecat", --model resonant-1, --final 0.4 (end turns sooner).
+--phrases "Reson8,Pipecat", --final 0.4 (end turns sooner).
 
 The API key is read from --api-key, then RESON8_API_KEY (or a .env file), and
 asked for if neither is set.

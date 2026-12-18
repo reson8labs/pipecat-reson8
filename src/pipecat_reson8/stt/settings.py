@@ -30,8 +30,8 @@ class Reson8STTSettings(STTSettings):
     What a model supports is checked up front; see ``pipecat_reson8.models``.
 
     Parameters:
-        model: ``rumble-2`` (default, recommended), ``resonant-1`` (deprecated)
-            or, on the prerecorded service only, ``rumble-2-flash``.
+        model: ``rumble-2`` (default, recommended) or, on the prerecorded
+            service only, ``rumble-2-flash``.
         language: One language to transcribe. Pinning a single language gives
             the best quality. ``None`` auto-detects per utterance.
         languages: Candidate languages for multilingual conversations, e.g.
@@ -42,10 +42,6 @@ class Reson8STTSettings(STTSettings):
             toward. See ``Reson8Client.sync_custom_model``.
         bias_strength: How strongly to bias, non-negative. Reson8's default is
             0.45; raise it only if expected terms are still missed.
-        patterns: Shapes of short structured tokens to recover, e.g.
-            ``["AMZ[0-9]{6}"]`` for an order code. ``resonant-1`` only, and
-            not together with ``phrases`` or ``custom_model_id``. Set it only
-            while the token is expected: it can hurt accuracy otherwise.
         filler_mode: ``clean`` (drop "um", "uh"), ``verbatim`` (keep them) or
             ``natural`` (Reson8's default: the model decides).
         number_format: ``digits`` ("25", the default) or ``words``
@@ -59,7 +55,6 @@ class Reson8STTSettings(STTSettings):
     phrases: list[str] | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
     custom_model_id: str | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
     bias_strength: float | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
-    patterns: list[str] | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
     filler_mode: str | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
     number_format: str | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
     include_words: bool | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
@@ -92,7 +87,6 @@ class Reson8STTSettings(STTSettings):
         }
         options["language"] = language_codes(_given(self.language), _given(self.languages))
         options["phrases"] = list(_given(self.phrases) or [])
-        options["patterns"] = list(_given(self.patterns) or [])
         options["include_interim"] = _given(getattr(self, "interim_results", None))
         options["extra"] = dict(self.extra or {})
         return options
@@ -108,11 +102,11 @@ class Reson8TurnsSTTSettings(Reson8STTSettings):
     Parameters:
         eager_turn_probability: End-of-turn probability (0-1) at which Reson8
             sends an early candidate. Lower gives a reply more head start but
-            more discarded LLM calls. Defaults: ``rumble-2`` 0.3,
-            ``resonant-1`` 0.5. Must be below ``final_turn_probability``.
+            more discarded LLM calls. ``rumble-2`` defaults to 0.3. Must be
+            below ``final_turn_probability``.
         final_turn_probability: Probability at which Reson8 commits the turn.
             Lower ends turns sooner, at the risk of replying while the user is
-            only pausing. Defaults: ``rumble-2`` 0.5, ``resonant-1`` 0.92.
+            only pausing. ``rumble-2`` defaults to 0.5.
     """
 
     eager_turn_probability: float | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)

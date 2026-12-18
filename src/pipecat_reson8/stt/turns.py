@@ -62,8 +62,8 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
     - ``turn_end``: commits the last candidate, pushed as a finalized
       ``TranscriptionFrame``, and proposes the user turn stop.
 
-    Models: ``rumble-2`` (default) and ``resonant-1``. The turns endpoint
-    doesn't support diarization or ``rumble-2-flash``.
+    Model: ``rumble-2``. The turns endpoint doesn't support diarization or
+    ``rumble-2-flash``.
 
     Event handlers, in addition to the STT service ones:
 

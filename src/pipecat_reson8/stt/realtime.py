@@ -59,7 +59,7 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
     the transcript that completes the flush as finalized, which lets the user
     aggregator close the turn without waiting.
 
-    Models: ``rumble-2`` (default) and ``resonant-1``.
+    Model: ``rumble-2``.
 
     Event handlers, in addition to the STT service ones:
 

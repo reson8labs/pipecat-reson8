@@ -33,8 +33,6 @@ MAX_SPEAKERS = 8
 FILLER_MODES = ("clean", "natural", "verbatim")
 NUMBER_FORMATS = ("digits", "words")
 
-_RESONANT_1_LANGUAGES = frozenset("de en es fr fy it nl pl pt sv".split())  # noqa: SIM905
-
 _RUMBLE_2_LANGUAGES = frozenset(
     (  # noqa: SIM905
         "af sq ar az eu be bn bs bg yue ca ceb zh hr cs da nl en et fil fi fr fy gl de el hi hu "
@@ -62,14 +60,12 @@ class Reson8Model:
         details: Timestamps, word-level detail, confidence and detected language.
         diarization: Speaker labels (realtime and prerecorded endpoints).
         biasing: Inline phrases, custom models and bias strength.
-        patterns: Patterns for structured alphanumeric tokens.
         filler_mode: Filler-word handling.
         number_format: Number formatting.
         eager_turn_probability: Default early end-of-turn threshold on the
             turns endpoint. Each model has its own scale.
         final_turn_probability: Default committed end-of-turn threshold.
         max_audio_hours: Longest prerecorded audio the model accepts.
-        deprecated: Whether Reson8 has deprecated the model.
         note: One line on what the model is for.
     """
 
@@ -79,13 +75,11 @@ class Reson8Model:
     details: bool = True
     diarization: bool = True
     biasing: bool = True
-    patterns: bool = False
     filler_mode: bool = True
     number_format: bool = False
     eager_turn_probability: float | None = None
     final_turn_probability: float | None = None
     max_audio_hours: int = 12
-    deprecated: bool = False
     note: str = ""
 
 
@@ -111,16 +105,6 @@ MODELS: dict[str, Reson8Model] = {
             filler_mode=False,
             max_audio_hours=4,
             note="Fastest. Prerecorded only, plain text only.",
-        ),
-        Reson8Model(
-            slug="resonant-1",
-            endpoints=ALL_ENDPOINTS,
-            languages=_RESONANT_1_LANGUAGES,
-            patterns=True,
-            eager_turn_probability=0.5,
-            final_turn_probability=0.92,
-            deprecated=True,
-            note="Deprecated. The only model with patterns.",
         ),
     )
 }
@@ -186,8 +170,6 @@ def find_issues(
         issues.append(f"number_format must be one of {', '.join(NUMBER_FORMATS)}")
     if options.get("max_speakers") is not None and not 1 <= options["max_speakers"] <= MAX_SPEAKERS:
         issues.append(f"max_speakers must be between 1 and {MAX_SPEAKERS}")
-    if is_set("patterns") and (is_set("phrases") or is_set("custom_model_id")):
-        issues.append("patterns can't be combined with phrases or custom_model_id")
     if is_set("diarize") and endpoint == TURNS:
         issues.append(
             "the turns endpoint doesn't support diarization; use Reson8RealtimeSTTService"
@@ -212,11 +194,6 @@ def find_issues(
         return issues
 
     # --- Model-specific checks -----------------------------------------
-    if model.deprecated:
-        _warn_once(
-            f"deprecated:{slug}",
-            f"Reson8 model {slug!r} is deprecated; Reson8 recommends {DEFAULT_MODEL!r}",
-        )
     if endpoint not in model.endpoints:
         issues.append(
             f"model {slug!r} is not available on the {endpoint} endpoint "
@@ -227,7 +204,6 @@ def find_issues(
         "details": ("include_words", "include_confidence"),
         "diarization": ("diarize",),
         "biasing": ("phrases", "custom_model_id", "bias_strength"),
-        "patterns": ("patterns",),
         "filler_mode": ("filler_mode",),
         "number_format": ("number_format",),
     }

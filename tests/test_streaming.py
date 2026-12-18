@@ -124,9 +124,8 @@ async def test_turns_settings_reach_url():
             base_url=url,
             sample_rate=8000,
             settings=Reson8TurnsSTTService.Settings(
-                model="resonant-1",
                 languages=[Language.NL, Language.EN_GB],
-                patterns=["AMZ[0-9]{6}"],
+                phrases=["Reson8"],
                 filler_mode="clean",
                 eager_turn_probability=0.6,
                 final_turn_probability=0.9,
@@ -135,10 +134,10 @@ async def test_turns_settings_reach_url():
         )
         await run_test(stt, frames_to_send=[*audio(4, sr=8000), SleepFrame(sleep=0.2)])
     q = query(rec)
-    assert q["model"] == "resonant-1"
+    assert q["model"] == "rumble-2"
     assert q["sample_rate"] == "8000"
     assert q["language"] == "nl,en"
-    assert q["patterns"] == "AMZ[0-9]{6}"
+    assert q["phrases"] == "Reson8"
     assert q["filler_mode"] == "clean"
     assert q["eager_turn_probability"] == "0.6"
     assert q["final_turn_probability"] == "0.9"
@@ -279,10 +278,6 @@ def test_turns_rejects_unsupported_config():
     with pytest.raises(Reson8ConfigError, match="not available on the turns endpoint"):
         Reson8TurnsSTTService(
             api_key="k", settings=Reson8TurnsSTTService.Settings(model="rumble-2-flash")
-        )
-    with pytest.raises(Reson8ConfigError, match="patterns"):
-        Reson8TurnsSTTService(
-            api_key="k", settings=Reson8TurnsSTTService.Settings(patterns=["[0-9]{4}"])
         )
     with pytest.raises(Reson8ConfigError, match="below"):
         Reson8TurnsSTTService(

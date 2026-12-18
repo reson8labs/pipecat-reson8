@@ -9,7 +9,7 @@
 The pipeline's VAD cuts speech into segments and each one is sent to Reson8
 as a file. No websocket stays open, so nothing is billed during silence. This
 is also the only way to use ``rumble-2-flash`` (Reson8's fastest model) and
-patterns-free per-segment diarization in a live pipeline.
+per-segment diarization in a live pipeline.
 """
 
 from collections.abc import AsyncGenerator
@@ -46,7 +46,7 @@ class Reson8PrerecordedSTTService(Reson8STTMixin, SegmentedSTTService):
     - Usage billed on speech only, not on silence.
     - Short, sporadic utterances, such as voice commands or IVR menus.
 
-    Models: ``rumble-2`` (default), ``rumble-2-flash`` and ``resonant-1``.
+    Models: ``rumble-2`` (default) and ``rumble-2-flash``.
 
     Example::
 

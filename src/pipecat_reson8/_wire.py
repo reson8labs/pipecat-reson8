@@ -133,7 +133,7 @@ def build_query(
 
     Args:
         options: Canonical options. Keys: ``model``, ``language`` (list of
-            codes), ``phrases``, ``patterns``, ``custom_model_id``,
+            codes), ``phrases``, ``custom_model_id``,
             ``bias_strength``, ``filler_mode``, ``number_format``,
             ``include_timestamps``, ``include_words``, ``include_language``,
             ``include_confidence``, ``include_interim``, ``diarize``,
@@ -158,10 +158,9 @@ def build_query(
     codes = options.get("language") or []
     if codes:
         query["language"] = ",".join(codes)
-    for name in ("phrases", "patterns"):
-        values = [v.strip() for v in (options.get(name) or []) if v and v.strip()]
-        if values:
-            query[name] = ",".join(values)
+    phrases = [v.strip() for v in (options.get("phrases") or []) if v and v.strip()]
+    if phrases:
+        query["phrases"] = ",".join(phrases)
     for name in (
         "custom_model_id",
         "bias_strength",
