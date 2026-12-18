@@ -419,6 +419,35 @@ async def test_realtime_flushes_on_end():
     assert [f.text for f in of(down, TranscriptionFrame)] == ["goodbye"]
 
 
+async def test_realtime_drop_before_flush_confirmation_keeps_finals():
+    async def script(ws, event, rec):
+        kind, value = event
+        if kind == "control" and value.get("type") == "flush_request" and len(rec.paths) == 1:
+            await send(ws, type="transcript", text="see you", is_final=True, language="en")
+            await ws.close(code=1011, reason="internal_timeout")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8RealtimeSTTService(
+            api_key="k",
+            base_url=url,
+            reconnect_backoff_min_wait=0.05,
+            reconnect_backoff_max_wait=0.1,
+        )
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(4),
+                SleepFrame(sleep=0.1),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.4),
+            ],
+        )
+    finals = of(down, TranscriptionFrame)
+    assert [f.text for f in finals] == ["see you"]
+    assert not finals[0].finalized
+    assert len(rec.paths) == 2
+
+
 def test_realtime_rejects_flash():
     with pytest.raises(Reson8ConfigError):
         Reson8RealtimeSTTService(

@@ -203,8 +203,7 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
             if self._is_open():
                 return
             self._batcher.clear()
-            self._pending_flush_id = None
-            self._held_finals = []
+            await self._release_held_finals()
             logger.debug(f"{self}: connecting to Reson8 ({self._settings.model})")
             self._websocket = await self._websocket_connect(
                 self._build_url(), additional_headers=await self._auth.headers()
@@ -322,6 +321,13 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
             await self._push_final(item, finalized=index == len(held) - 1)
         self._flush_done.set()
         await self._call_event_handler("on_flush_complete")
+
+    async def _release_held_finals(self) -> None:
+        """Push finals held for a flush that a closed connection never confirmed."""
+        self._pending_flush_id = None
+        held, self._held_finals = self._held_finals, []
+        for item in held:
+            await self._push_final(item, finalized=False)
 
     async def _push_final(self, data: dict[str, Any], *, finalized: bool) -> None:
         text = data.get("text") or ""
