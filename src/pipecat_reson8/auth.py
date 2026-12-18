@@ -27,7 +27,7 @@ class Reson8Auth:
     - ``access_token``: a fixed access token. Tokens expire after 10 minutes,
       so a reconnect after that is refused; prefer ``token_provider``.
     - ``self_hosted=True``: no authentication, for a self-hosted deployment
-      whose network controls access.
+      whose network controls access. ``RESON8_API_KEY`` isn't read.
     """
 
     def __init__(
@@ -48,7 +48,7 @@ class Reson8Auth:
         self._access_token = access_token
         self._api_key = None
         if not token_provider and not access_token:
-            self._api_key = api_key or os.getenv("RESON8_API_KEY")
+            self._api_key = api_key or (None if self_hosted else os.getenv("RESON8_API_KEY"))
         if not (self._api_key or access_token or token_provider or self_hosted):
             raise ValueError(
                 "Reson8 needs credentials: pass api_key=... or set RESON8_API_KEY, pass "

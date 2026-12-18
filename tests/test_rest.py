@@ -241,6 +241,7 @@ def test_credentials(monkeypatch):
     assert Reson8PrerecordedSTTService(self_hosted=True)
     monkeypatch.setenv("RESON8_API_KEY", "env-key")
     assert Reson8PrerecordedSTTService()._auth.api_key == "env-key"
+    assert Reson8PrerecordedSTTService(self_hosted=True)._auth.api_key is None
 
 
 def test_self_hosted_rejects_phrases():
