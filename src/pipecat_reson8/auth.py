@@ -62,7 +62,10 @@ class Reson8Auth:
 
     async def headers(self) -> dict[str, str]:
         """Headers for a websocket upgrade or HTTP request."""
-        headers = {"User-Agent": f"pipecat-reson8/{__version__}"}
+        headers = {
+            "User-Agent": f"pipecat-reson8/{__version__}",
+            "X-Reson8-Integration": f"pipecat:{__version__}",
+        }
         if self._token_provider:
             token = self._token_provider()
             if inspect.isawaitable(token):

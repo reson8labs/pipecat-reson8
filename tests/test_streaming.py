@@ -28,6 +28,7 @@ from pipecat_reson8 import (
     Reson8RealtimeSTTService,
     Reson8STTService,
     Reson8TurnsSTTService,
+    __version__,
 )
 
 SR = 16000
@@ -92,6 +93,7 @@ async def test_turns_defaults_and_full_turn():
     assert "eager_turn_probability" not in q
     assert rec.headers[0]["Authorization"] == "ApiKey test-key"
     assert rec.headers[0]["User-Agent"].startswith("pipecat-reson8/")
+    assert rec.headers[0]["X-Reson8-Integration"] == f"pipecat:{__version__}"
     # 10 ms frames batched to >= 20 ms messages.
     assert rec.min_message >= SR * 2 * 20 // 1000
 
@@ -443,6 +445,7 @@ async def test_realtime_interim_final_flush_and_diarization():
 
     q = query(rec)
     assert urlparse(rec.paths[0]).path == "/v1/speech-to-text/realtime"
+    assert rec.headers[0]["X-Reson8-Integration"] == f"pipecat:{__version__}"
     assert q["include_interim"] == "true"
     assert q["diarize"] == "true"
     assert q["max_speakers"] == "2"
