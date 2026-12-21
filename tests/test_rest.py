@@ -1,5 +1,7 @@
 """Prerecorded service, REST client, models and helpers."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 from fake_reson8 import fake_rest
 from pipecat.frames.frames import (
@@ -251,3 +253,71 @@ def test_self_hosted_rejects_phrases():
         Reson8PrerecordedSTTService(
             self_hosted=True, settings=Reson8PrerecordedSTTService.Settings(phrases=["x"])
         )
+
+
+async def test_sync_rejects_a_bare_string_before_modifying_the_catalog():
+    async with (
+        fake_rest() as (url, rec, _),
+        Reson8Client(api_key="test", base_url=url) as client,
+    ):
+        model = await client.sync_custom_model("Menu", ["pad thai", "green curry"])
+        rec.requests.clear()
+        with pytest.raises(TypeError, match="list of strings"):
+            await client.sync_custom_model("Menu", "pizza")
+        assert not any(r["method"] == "POST" for r in rec.requests)
+        assert set(await client.list_phrases(model.id)) == {"pad thai", "green curry"}
+
+
+async def test_flash_rejects_explicit_timestamps_before_upload(monkeypatch):
+    async with Reson8Client(api_key="test") as client:
+        request = AsyncMock(return_value={})
+        monkeypatch.setattr(client, "_request", request)
+        with pytest.raises(Reson8ConfigError):
+            await client.transcribe(b"audio", model="rumble-2-flash", include_timestamps=True)
+        request.assert_not_awaited()
+
+
+@pytest.mark.parametrize("invalid", [["x" * 256], ["one", "two", "three"]])
+async def test_sync_validates_catalog_before_requests(monkeypatch, invalid):
+    monkeypatch.setattr("pipecat_reson8.client.MAX_CUSTOM_PHRASES", 2)
+    async with fake_rest() as (url, rec, _), Reson8Client(api_key="test", base_url=url) as client:
+        with pytest.raises(Reson8ConfigError):
+            await client.sync_custom_model("Menu", invalid)
+        assert not rec.requests
+
+
+async def test_sync_makes_only_the_space_needed_before_adding(monkeypatch):
+    monkeypatch.setattr("pipecat_reson8.client.MAX_CUSTOM_PHRASES", 3)
+    async with fake_rest() as (url, rec, _), Reson8Client(api_key="test", base_url=url) as client:
+        model = await client.sync_custom_model("Menu", ["a", "b", "c"])
+        rec.requests.clear()
+        await client.sync_custom_model("Menu", ["c", "d", "d"])
+        writes = [r for r in rec.requests if r["method"] == "POST"]
+        assert [r["body"]["phrases"] for r in writes] == [["a"], ["d"], ["b"]]
+        assert set(await client.list_phrases(model.id)) == {"c", "d"}
+
+
+async def test_sync_restores_phrases_after_failed_replacement(monkeypatch):
+    monkeypatch.setattr("pipecat_reson8.client.MAX_CUSTOM_PHRASES", 2)
+    async with fake_rest() as (url, _, _), Reson8Client(api_key="test", base_url=url) as client:
+        model = await client.sync_custom_model("Menu", ["a", "b"])
+        add = client.add_phrases
+
+        async def reject_new(model_id, phrases):
+            if "c" in phrases:
+                raise Reson8Error(503)
+            return await add(model_id, phrases)
+
+        monkeypatch.setattr(client, "add_phrases", reject_new)
+        with pytest.raises(Reson8Error, match="503"):
+            await client.sync_custom_model("Menu", ["b", "c"])
+        assert set(await client.list_phrases(model.id)) == {"a", "b"}
+
+
+async def test_extra_allows_new_parameters_and_rejects_reserved_ones():
+    async with fake_rest() as (url, rec, _), Reson8Client(api_key="test", base_url=url) as client:
+        with pytest.raises(Reson8ConfigError, match="sample_rate"):
+            await client.transcribe(b"audio", extra={"sample_rate": 8000})
+        await client.transcribe(b"audio", extra={"future_feature": True})
+        assert len(rec.requests) == 1
+        assert rec.requests[0]["query"]["future_feature"] == "true"

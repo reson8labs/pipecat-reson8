@@ -139,6 +139,7 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
         self._pending_flush_id: str | None = None
         self._held_finals: list[dict[str, Any]] = []
         self._flush_done = asyncio.Event()
+        self._flush_done.set()
         self._audio_since_flush = False
 
         self._register_event_handler("on_transcript")
@@ -176,14 +177,26 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
 
     async def stop(self, frame: EndFrame) -> None:
         """Flush buffered audio so the last words are delivered, then stop."""
-        if self._is_open() and self._audio_since_flush:
-            self._flush_done.clear()
-            try:
-                await self.flush()
-                await asyncio.wait_for(self._flush_done.wait(), timeout=self._FLUSH_TIMEOUT)
-            except Exception as e:
-                logger.debug(f"{self}: flush on stop didn't complete: {e}")
+        await self._flush_and_wait()
         await super().stop(frame)
+
+    async def _do_reconnect(self) -> None:
+        # Pipecat buffers incoming audio for the duration of a settings reconnect.
+        await self._flush_and_wait()
+        await super()._do_reconnect()
+
+    async def _flush_and_wait(self) -> None:
+        """Drain this connection, including a flush already sent by the VAD."""
+        if self._is_open():
+            try:
+                if self._audio_since_flush:
+                    await self.flush()
+                if not self._flush_done.is_set():
+                    await asyncio.wait_for(self._flush_done.wait(), timeout=self._FLUSH_TIMEOUT)
+            except Exception as e:
+                logger.debug(f"{self}: flush before disconnect didn't complete: {e}")
+        if self._pending_flush_id is not None:
+            await self._release_held_finals()
 
     async def _connect(self) -> None:
         await super()._connect()
@@ -203,8 +216,10 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
             if self._is_open():
                 return
             self._batcher.clear()
+            self._audio_since_flush = False
             await self._release_held_finals()
             logger.debug(f"{self}: connecting to Reson8 ({self._settings.model})")
+            self._connected_languages = self._settings.to_options()["language"]
             self._websocket = await self._websocket_connect(
                 self._build_url(), additional_headers=await self._auth.headers()
             )
@@ -253,6 +268,7 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
         if pending:
             await self._send(pending)
         self._audio_since_flush = False
+        self._flush_done.clear()
         self._pending_flush_id = uuid.uuid4().hex[:12]
         self.request_finalize()
         await self._send(json.dumps({"type": "flush_request", "id": self._pending_flush_id}))
@@ -321,15 +337,19 @@ class Reson8RealtimeSTTService(Reson8STTMixin, WebsocketSTTService):
             await self._push_transcription_finalized()
         for index, item in enumerate(held):
             await self._push_final(item, finalized=finalize and index == len(held) - 1)
-        self._flush_done.set()
+        # A newer flush may have started while frames were being delivered.
+        if self._pending_flush_id is None:
+            self._flush_done.set()
         await self._call_event_handler("on_flush_complete")
 
     async def _release_held_finals(self) -> None:
-        """Push finals held for a flush that a closed connection never confirmed."""
+        """Deliver received text without claiming the server confirmed its boundary."""
         self._pending_flush_id = None
+        self._finalize_requested = False
         held, self._held_finals = self._held_finals, []
         for item in held:
             await self._push_final(item, finalized=False)
+        self._flush_done.set()
 
     async def _push_final(self, data: dict[str, Any], *, finalized: bool) -> None:
         text = data.get("text") or ""

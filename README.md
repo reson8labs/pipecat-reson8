@@ -93,7 +93,7 @@ Every service takes `settings=<Service>.Settings(...)`, and every field can be c
 | `final_turn_probability` | turns | When a turn is committed. `rumble-2` default 0.5 |
 | `interim_results` | realtime | Interim transcripts. Default on |
 | `diarize`, `max_speakers` | realtime, prerecorded | Speaker labels, up to 8 speakers |
-| `extra` | all | Other query parameters, passed through as-is |
+| `extra` | all | Additional query parameters. Keys handled by the integration, including model and audio format, are reserved |
 
 Turn thresholds are on a per-model scale. Switching model keeps your thresholds but logs a warning if they were set for the previous one.
 
@@ -150,6 +150,8 @@ async with Reson8Client() as reson8:
     token = await reson8.create_access_token()
 ```
 
+Pass a list of strings to `sync_custom_model`, even for one phrase. Sync replaces the whole vocabulary. At the 50,000-phrase limit, it removes just enough obsolete phrases to make room before adding replacements. These requests are separate, so avoid concurrent writers. If an addition fails, the client tries to restore the removed phrases.
+
 Also: `create_custom_model`, `list_custom_models`, `get_custom_model`, `delete_custom_model`, `list_phrases`, `add_phrases`, `delete_phrases`. Errors raise `Reson8Error` with `status_code`, Reson8's `code` (such as `audio_too_long`) and `retry_after`.
 
 ## Credentials and deployment
@@ -167,7 +169,7 @@ Also: `create_custom_model`, `list_custom_models`, `get_custom_model`, `delete_c
 - **Audio.** Sent as raw 16-bit mono PCM at the service's sample rate, batched to at least 20 ms per message and under Reson8's 64 KiB cap.
 - **Errors.** Refused connections report Reson8's reason and HTTP status. Pipecat classifies 401 as authentication and 402 as quota, and stops the service instead of retrying.
 - **Reconnects.** Server closes (`internal_error`, `internal_timeout`, `try_again_later`, `message_backlog`) and network drops reconnect with backoff. A turn cut short by a drop is closed with its partial transcript, unfinalized.
-- **Shutdown.** On `EndFrame`, an open turn or unflushed audio is finalized and delivered before disconnecting.
+- **Shutdown.** On `EndFrame`, streaming services flush remaining audio and wait up to two seconds for confirmation. If the wait times out, any held realtime transcripts or the last turn candidate are delivered unfinalized.
 - **Metrics.** Audio seconds sent are reported as STT usage on each final transcript; processing and TTFB metrics are reported too.
 
 ## Development

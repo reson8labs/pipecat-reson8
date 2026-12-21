@@ -62,6 +62,9 @@ class Reson8STTMixin(STTService):
     def _setup_reson8(self, auth: Reson8Auth, base_url: str | None) -> None:
         self._auth = auth
         self._base_url = resolve_base_url(base_url)
+        # A settings delta can arrive before the previous socket finishes
+        # transcribing. Its last results still belong to its original language.
+        self._connected_languages: list[str] | None = None
 
     def can_generate_metrics(self) -> bool:
         """Reson8 services report usage and latency metrics."""
@@ -75,7 +78,9 @@ class Reson8STTMixin(STTService):
         """Language for a frame: what Reson8 detected, else the pinned language."""
         language = from_reson8_language(code)
         if language is None and not code:
-            codes = self._settings.to_options()["language"]
+            codes = self._connected_languages
+            if codes is None:
+                codes = self._settings.to_options()["language"]
             if len(codes) == 1:
                 language = from_reson8_language(codes[0])
         return language

@@ -45,6 +45,10 @@ def of(frames, cls):
     return [f for f in frames if isinstance(f, cls)]
 
 
+def transcripts(frames):
+    return [(f.text, f.finalized) for f in frames if isinstance(f, TranscriptionFrame)]
+
+
 def query(rec, i=0):
     return {k: v[0] for k, v in parse_qs(urlparse(rec.paths[i]).query).items()}
 
@@ -328,6 +332,71 @@ def test_turns_rejects_unsupported_config():
         )
 
 
+@pytest.mark.parametrize("key", ["model", "phrases", "encoding", "channels"])
+def test_extra_cannot_override_reserved_parameters(key):
+    with pytest.raises(Reson8ConfigError, match=key):
+        Reson8TurnsSTTService(
+            api_key="test",
+            settings=Reson8TurnsSTTService.Settings(extra={key: "override"}),
+        )
+
+
+async def test_turns_vad_stop_before_turn_start_only_flushes_once():
+    async def script(ws, event, rec):
+        if event[0] == "control":
+            await asyncio.sleep(0.15)
+            await send(ws, type="turn_start")
+            await send(ws, type="turn_end_candidate", text="yes")
+            await send(ws, type="turn_end")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8TurnsSTTService(api_key="test", base_url=url, vad_force_turn_endpoint=True)
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(3),
+                SleepFrame(sleep=0.1),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.05),
+            ],
+        )
+    assert rec.control == [{"type": "flush_request"}]
+    assert rec.audio_bytes == 3 * 320
+    assert transcripts(down) == [("yes", True)]
+
+
+async def test_turns_end_precedes_server_turn_start():
+    async def script(ws, event, rec):
+        if event == ("audio", 5):
+            await asyncio.sleep(0.2)
+            await send(ws, type="turn_start")
+        if event[0] == "control":
+            await send(ws, type="turn_end_candidate", text="yes")
+            await send(ws, type="turn_end")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8TurnsSTTService(api_key="test", base_url=url)
+        # One 10 ms frame remains in the batcher after five 20 ms messages.
+        down, _ = await run_test(stt, frames_to_send=[*audio(11), SleepFrame(sleep=0.05)])
+    assert rec.audio_bytes == 11 * 320
+    assert transcripts(down) == [("yes", True)]
+
+
+async def test_turns_end_salvages_candidate_when_server_never_commits():
+    async def script(ws, event, rec):
+        if event[0] == "control":
+            await send(ws, type="turn_start")
+            await send(ws, type="turn_end_candidate", text="partial")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8TurnsSTTService(api_key="test", base_url=url)
+        stt._FLUSH_TIMEOUT = 0.25
+        down, _ = await run_test(stt, frames_to_send=audio(1))
+    assert rec.audio_bytes == 320
+    assert transcripts(down) == [("partial", False)]
+    assert len(of(down, ProposedUserStoppedSpeakingFrame)) == 1
+
+
 # ---------------------------------------------------------------------------
 # Realtime
 # ---------------------------------------------------------------------------
@@ -484,3 +553,66 @@ def test_realtime_rejects_flash():
         Reson8RealtimeSTTService(
             api_key="k", settings=Reson8RealtimeSTTService.Settings(model="rumble-2-flash")
         )
+
+
+async def test_realtime_end_waits_for_existing_vad_flush():
+    async def script(ws, event, rec):
+        if event[0] == "control":
+            await send(ws, type="transcript", text="goodbye", is_final=True)
+            await asyncio.sleep(0.25)
+            await send(ws, type="flush_confirmation", id=event[1]["id"])
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8RealtimeSTTService(api_key="test", base_url=url)
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(6),
+                SleepFrame(sleep=0.1),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.05),
+            ],
+        )
+    assert len(rec.control) == 1
+    assert transcripts(down) == [("goodbye", True)]
+
+
+async def test_realtime_end_salvages_final_if_confirmation_never_arrives():
+    async def script(ws, event, rec):
+        if event[0] == "control":
+            await send(ws, type="transcript", text="goodbye", is_final=True)
+
+    async with fake_ws(script) as (url, _):
+        stt = Reson8RealtimeSTTService(api_key="test", base_url=url)
+        stt._FLUSH_TIMEOUT = 0.25
+        down, _ = await run_test(stt, frames_to_send=[*audio(6), SleepFrame(sleep=0.1)])
+    assert transcripts(down) == [("goodbye", False)]
+
+
+async def test_caption_settings_change_flushes_the_old_connection():
+    async def script(ws, event, rec):
+        if event[0] == "control":
+            if len(rec.paths) == 1:
+                await send(ws, type="transcript", text="last caption", is_final=True)
+            await send(ws, type="flush_confirmation", id=event[1]["id"])
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8RealtimeSTTService(
+            api_key="test",
+            base_url=url,
+            flush_on_vad_stop=False,
+            settings=Reson8RealtimeSTTService.Settings(language="en"),
+        )
+        down, _ = await run_test(
+            stt,
+            frames_to_send=[
+                *audio(6),
+                SleepFrame(sleep=0.1),
+                STTUpdateSettingsFrame(delta=stt.Settings(language="de")),
+                SleepFrame(sleep=0.1),
+            ],
+        )
+    assert len(rec.paths) == 2
+    assert [text for text, _ in transcripts(down)] == ["last caption"]
+    assert of(down, TranscriptionFrame)[0].language == Language.EN
+    assert query(rec, 1)["language"] == "de"

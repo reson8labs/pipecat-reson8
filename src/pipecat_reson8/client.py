@@ -30,7 +30,25 @@ from pipecat_reson8._wire import (
 )
 from pipecat_reson8.auth import Reson8Auth, TokenProvider
 from pipecat_reson8.errors import Reson8Error, error_from_response
-from pipecat_reson8.models import DEFAULT_MODEL, PRERECORDED, validate
+from pipecat_reson8.models import (
+    DEFAULT_MODEL,
+    MAX_CUSTOM_PHRASES,
+    MAX_PHRASE_CHARS,
+    PRERECORDED,
+    Reson8ConfigError,
+    validate,
+)
+
+
+def _phrase_list(phrases: Sequence[str]) -> list[str]:
+    # str satisfies Sequence[str]. Splitting a catalog into characters during
+    # a sync would also delete almost every existing phrase.
+    if isinstance(phrases, (str, bytes, bytearray)):
+        raise TypeError("Pass phrases as a list of strings, even for a single phrase")
+    values = list(phrases)
+    if any(not isinstance(phrase, str) for phrase in values):
+        raise TypeError("Each phrase must be a string")
+    return values
 
 
 def _open_binary(path: Path) -> BinaryIO:
@@ -296,7 +314,7 @@ class Reson8Client:
             include_words: Add word-level detail.
             include_language: Add the detected language.
             include_confidence: Add per-word confidence.
-            extra: Additional query parameters, passed through as-is.
+            extra: Additional query parameters. Reserved parameters cannot be overridden.
             request_timeout: Total request timeout in seconds. None waits as
                 long as the transcription takes.
             max_retries: Retries when Reson8 is temporarily unavailable (503).
@@ -312,7 +330,7 @@ class Reson8Client:
         options = {
             "model": model,
             "language": language_codes(language, languages),
-            "phrases": list(phrases or []),
+            "phrases": _phrase_list(phrases) if phrases is not None else [],
             "custom_model_id": custom_model_id,
             "bias_strength": bias_strength,
             "filler_mode": filler_mode,
@@ -390,7 +408,7 @@ class Reson8Client:
         data = await self._request(
             "POST",
             "/custom-model",
-            json={"name": name, "description": description, "phrases": list(phrases)},
+            json={"name": name, "description": description, "phrases": _phrase_list(phrases)},
         )
         return Reson8CustomModel.from_response(data)
 
@@ -432,7 +450,7 @@ class Reson8Client:
             ``(added, skipped)``: skipped phrases were already present.
         """
         data = await self._request(
-            "POST", f"/custom-model/{model_id}/phrases", json={"phrases": list(phrases)}
+            "POST", f"/custom-model/{model_id}/phrases", json={"phrases": _phrase_list(phrases)}
         )
         return data.get("added", 0), data.get("skipped", 0)
 
@@ -443,7 +461,9 @@ class Reson8Client:
             ``(deleted, skipped)``: skipped phrases were not present.
         """
         data = await self._request(
-            "POST", f"/custom-model/{model_id}/phrases/delete", json={"phrases": list(phrases)}
+            "POST",
+            f"/custom-model/{model_id}/phrases/delete",
+            json={"phrases": _phrase_list(phrases)},
         )
         return data.get("deleted", 0), data.get("skipped", 0)
 
@@ -455,18 +475,41 @@ class Reson8Client:
         Creates the model if it doesn't exist; otherwise adds the missing
         phrases and removes the ones no longer wanted. Handy for keeping
         vocabulary in step with a product catalog or a CRM.
+
+        Updates use multiple requests. At capacity, the minimum number of
+        obsolete phrases is removed first. If the addition fails, restoration
+        is best effort. Avoid concurrent writers to the same model.
         """
-        wanted = list(dict.fromkeys(p.strip() for p in phrases if p and p.strip()))
+        stripped = (phrase.strip() for phrase in _phrase_list(phrases))
+        wanted = list(dict.fromkeys(phrase for phrase in stripped if phrase))
         if not wanted:
             raise ValueError("sync_custom_model needs at least one phrase")
+        if len(wanted) > MAX_CUSTOM_PHRASES:
+            raise Reson8ConfigError(f"A custom model accepts at most {MAX_CUSTOM_PHRASES} phrases")
+        if any(len(p) > MAX_PHRASE_CHARS for p in wanted):
+            raise Reson8ConfigError(f"Each phrase must be at most {MAX_PHRASE_CHARS} characters")
         existing = next((m for m in await self.list_custom_models() if m.name == name), None)
         if existing is None:
             return await self.create_custom_model(name, description or name, wanted)
         current = set(await self.list_phrases(existing.id))
         to_add = [p for p in wanted if p not in current]
         to_delete = sorted(current - set(wanted))
-        if to_add:
-            await self.add_phrases(existing.id, to_add)
+        overflow = max(0, len(current) + len(to_add) - MAX_CUSTOM_PHRASES)
+        make_room, to_delete = to_delete[:overflow], to_delete[overflow:]
+        try:
+            if make_room:
+                await self.delete_phrases(existing.id, make_room)
+            if to_add:
+                await self.add_phrases(existing.id, to_add)
+        except (Exception, asyncio.CancelledError):
+            # A request can fail after reaching the server. Adding the old
+            # phrases back is idempotent and preserves the original error.
+            if make_room:
+                try:
+                    await self.add_phrases(existing.id, make_room)
+                except Exception:
+                    logger.warning(f"Could not restore phrases for custom model {existing.id}")
+            raise
         if to_delete:
             await self.delete_phrases(existing.id, to_delete)
         return await self.get_custom_model(existing.id)

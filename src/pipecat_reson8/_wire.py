@@ -221,6 +221,11 @@ class AudioBatcher:
             return []
         return self._split(self.drain())
 
+    @property
+    def has_pending(self) -> bool:
+        """Whether the next message still has unsent samples."""
+        return bool(self._buffer)
+
     def drain(self) -> bytes:
         """Return whatever audio is buffered."""
         data = bytes(self._buffer)
