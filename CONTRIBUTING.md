@@ -27,9 +27,9 @@ uvx pre-commit install
 ## End-to-end tests
 
 The tests in `tests/e2e` run a Pipecat voice bot against the live Reson8 API.
-[CI](.github/workflows/ci.yml) runs **Test E2E** on pull requests from this
-repository, including Dependabot updates. Fork pull requests skip it.
-Configure `RESON8_E2E_API_KEY` in both Actions and Dependabot secrets.
+[CI](.github/workflows/ci.yml) runs **Test E2E** on pushes to `main`, during
+release verification before publishing to PyPI, and on pull requests from
+this repository, including Dependabot updates.
 
 `uv run pytest` skips them. To run them, put `RESON8_API_KEY` in `.env` and
 run the following command.

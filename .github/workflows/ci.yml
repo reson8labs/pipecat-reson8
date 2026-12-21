@@ -11,6 +11,9 @@ on:
         description: Release tag to verify and build for PyPI.
         type: string
         required: true
+    secrets:
+      RESON8_E2E_API_KEY:
+        required: true
 
 permissions: {}
 
@@ -114,8 +117,9 @@ jobs:
     name: Test E2E
     # Fork PRs get no secrets. Keep in sync with ci-passed.
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'push' || inputs.release_tag != '' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -126,6 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
         with:
@@ -153,6 +158,7 @@ jobs:
           contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
           needs.lint.result == 'skipped' || needs.test.result == 'skipped' ||
           needs.build.result == 'skipped' ||
-          (needs.e2e.result == 'skipped' && github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
+          (needs.e2e.result == 'skipped' && (github.event_name == 'push' ||
+          inputs.release_tag != '' || (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository)))
         run: exit 1
