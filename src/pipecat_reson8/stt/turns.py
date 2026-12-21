@@ -173,6 +173,8 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         self._user_is_speaking = False
         self._candidate: dict[str, Any] | None = None
         self._turn_ended = asyncio.Event()
+        self._turn_ended.set()
+        self._audio_since_flush = False
 
         self._register_event_handler("on_turn_start")
         self._register_event_handler("on_turn_end_candidate")
@@ -252,8 +254,12 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
             self._user_is_speaking = False
             self._candidate = None
             self._batcher.clear()
+            self._audio_since_flush = False
+            self._finalize_requested = False
+            self._turn_ended.set()
             url = self._build_url()
             logger.debug(f"{self}: connecting to Reson8 ({self._settings.model})")
+            self._connected_languages = self._settings.to_options()["language"]
             self._websocket = await self._websocket_connect(
                 url, additional_headers=await self._auth.headers()
             )
@@ -288,6 +294,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         """Stream audio to Reson8. Results arrive on the receive loop."""
         if self._is_open():
             try:
+                self._audio_since_flush = True
                 for chunk in self._batcher.add(audio, self.sample_rate):
                     await self._send(chunk)
                 self._last_send_time = time.monotonic()
@@ -326,18 +333,21 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
     async def force_end_turn(self) -> None:
         """Ask Reson8 to close the current turn now, e.g. on push-to-talk release.
 
-        Does nothing when no turn is in progress.
+        Speech may already be buffered before the server announces turn_start.
         """
-        if not self._is_open() or not self._user_is_speaking:
+        if not self._is_open():
             return
+        if not self._audio_since_flush and (not self._user_is_speaking or self._finalize_requested):
+            return
+        self._turn_ended.clear()
         await self._send_pending_audio()
+        self._audio_since_flush = False
         self.request_finalize()
         await self._send(json.dumps({"type": "flush_request"}))
 
     async def _flush_and_wait(self) -> None:
-        if not self._is_open() or not self._user_is_speaking:
+        if not self._is_open():
             return
-        self._turn_ended.clear()
         try:
             await self.force_end_turn()
             await asyncio.wait_for(self._turn_ended.wait(), timeout=self._FLUSH_TIMEOUT)
@@ -345,6 +355,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
             logger.debug(f"{self}: no turn_end within {self._FLUSH_TIMEOUT}s of flushing")
         except Exception as e:
             logger.debug(f"{self}: flush on stop failed: {e}")
+        await self._end_turn_cut_short()
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         """Process frames, closing the turn on VAD stop when VAD drives turns."""
@@ -395,6 +406,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
             await self._cancel_eager_end_of_turn()
             return
         logger.debug(f"{self}: user started speaking")
+        self._turn_ended.clear()
         self._user_is_speaking = True
         self._candidate = None
         self._last_send_time = time.monotonic()
@@ -428,6 +440,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         await self._call_event_handler("on_turn_end_candidate", text)
 
     async def _on_turn_end(self) -> None:
+        self._audio_since_flush = self._batcher.has_pending
         candidate, self._candidate = self._candidate or {}, None
         self._user_is_speaking = False
         self._clear_eager_end_of_turn()

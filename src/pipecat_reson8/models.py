@@ -28,6 +28,7 @@ ALL_ENDPOINTS = frozenset({PRERECORDED, REALTIME, TURNS})
 DEFAULT_MODEL = "rumble-2"
 
 MAX_INLINE_PHRASES = 250
+MAX_CUSTOM_PHRASES = 50_000
 MAX_PHRASE_CHARS = 255
 MAX_SPEAKERS = 8
 FILLER_MODES = ("clean", "natural", "verbatim")
@@ -42,6 +43,33 @@ _RUMBLE_2_LANGUAGES = frozenset(
 
 _RUMBLE_2_FLASH_LANGUAGES = _RUMBLE_2_LANGUAGES - frozenset(
     ["az", "be", "bg", "et", "fy", "gl", "jv", "mr", "sk", "sl", "ta"]
+)
+
+
+# Only forward parameters the integration doesn't already own. In particular,
+# never let extra change the audio format after the service has encoded it.
+_RESERVED_QUERY_PARAMS = frozenset(
+    {
+        "model",
+        "encoding",
+        "sample_rate",
+        "channels",
+        "language",
+        "phrases",
+        "custom_model_id",
+        "bias_strength",
+        "filler_mode",
+        "number_format",
+        "include_timestamps",
+        "include_words",
+        "include_language",
+        "include_confidence",
+        "include_interim",
+        "diarize",
+        "max_speakers",
+        "eager_turn_probability",
+        "final_turn_probability",
+    }
 )
 
 
@@ -148,7 +176,13 @@ def find_issues(
         return value is not None and value is not False and value != [] and value != ""
 
     # --- Checks that hold for any model ---------------------------------
+    conflicts = _RESERVED_QUERY_PARAMS.intersection(options.get("extra") or {})
+    if conflicts:
+        issues.append(f"extra cannot override reserved parameters: {', '.join(sorted(conflicts))}")
     phrases = options.get("phrases") or []
+    if isinstance(phrases, (str, bytes, bytearray)) or any(not isinstance(p, str) for p in phrases):
+        issues.append("Pass phrases as a list of strings, even for a single phrase")
+        phrases = []
     if len(phrases) > MAX_INLINE_PHRASES:
         issues.append(
             f"{len(phrases)} inline phrases; Reson8 accepts {MAX_INLINE_PHRASES} per request. "
@@ -201,7 +235,7 @@ def find_issues(
         )
 
     unsupported = {
-        "details": ("include_words", "include_confidence"),
+        "details": ("include_timestamps", "include_words", "include_confidence"),
         "diarization": ("diarize",),
         "biasing": ("phrases", "custom_model_id", "bias_strength"),
         "filler_mode": ("filler_mode",),

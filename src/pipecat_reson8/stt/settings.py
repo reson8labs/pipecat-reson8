@@ -48,7 +48,7 @@ class Reson8STTSettings(STTSettings):
             ("twenty-five"). ``rumble-2`` only.
         include_words: Put word-level timings in each frame's ``result``.
         include_confidence: Put per-word confidence in ``result``.
-        extra: Additional query parameters, passed to Reson8 as-is.
+        extra: Additional query parameters. Reserved parameters cannot be overridden.
     """
 
     languages: list[Language | str] | NotGiven | None = field(default_factory=lambda: NOT_GIVEN)
@@ -86,7 +86,7 @@ class Reson8STTSettings(STTSettings):
             )
         }
         options["language"] = language_codes(_given(self.language), _given(self.languages))
-        options["phrases"] = list(_given(self.phrases) or [])
+        options["phrases"] = _given(self.phrases) or []
         options["include_interim"] = _given(getattr(self, "interim_results", None))
         options["extra"] = dict(self.extra or {})
         return options
