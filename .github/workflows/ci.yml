@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Exercise the latest compatible Pipecat weekly. Live tests stay off on schedule.
+  schedule:
+    - cron: "23 6 * * 2"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -54,7 +57,9 @@ jobs:
         run: uv run ty check --output-format=github
 
   test:
-    name: Test (Python ${{ matrix.python-version }})
+    name: >-
+      ${{ matrix.pipecat == 'locked' && format('Test (Python {0})', matrix.python-version)
+          || format('Test (Pipecat {0})', matrix.pipecat) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -63,6 +68,10 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
+        pipecat: [locked]
+        include:
+          - python-version: "3.13"
+            pipecat: ${{ github.event_name == 'schedule' && 'latest' || 'minimum' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -74,8 +83,23 @@ jobs:
           checksum: ${{ env.UV_CHECKSUM }}
           python-version: ${{ matrix.python-version }}
           enable-cache: true
+      # Only the compatibility job changes its disposable copy of uv.lock.
+      - name: Resolve the minimum supported Pipecat
+        if: matrix.pipecat == 'minimum'
+        run: UV_LOCKED=0 uv lock --upgrade-package 'pipecat-ai==1.17.0'
+      - name: Resolve the latest supported Pipecat
+        if: matrix.pipecat == 'latest'
+        run: UV_LOCKED=0 uv lock --upgrade-package pipecat-ai
       - name: Test
+        if: matrix.python-version != '3.13' || matrix.pipecat != 'locked'
         run: uv run pytest
+      - name: Test with branch coverage
+        if: matrix.python-version == '3.13' && matrix.pipecat == 'locked'
+        env:
+          COVERAGE: coverage==7.10.7
+        run: |
+          uv run --with "$COVERAGE" coverage run --branch --source=pipecat_reson8 -m pytest
+          uv run --with "$COVERAGE" coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build

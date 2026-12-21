@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to the Reson8 Pipecat integration.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Which service are you using and what do you need it to do?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Suggested behavior
+      description: Include an example using synthetic data. Omit secrets and customer details.
+    validations:
+      required: true

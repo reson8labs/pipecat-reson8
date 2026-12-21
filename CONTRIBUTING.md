@@ -18,6 +18,19 @@ group. CI runs the same checks against the committed `uv.lock` on Python 3.11,
 3.12, 3.13 and 3.14. To test another version locally, pass `--python`, for
 example `uv run --python 3.11 pytest`.
 
+The Python 3.13 job posts branch coverage to the workflow summary. To
+reproduce the report locally, run the following from the repository root.
+
+```sh
+uv run --with coverage==7.10.7 coverage run --branch --source=pipecat_reson8 -m pytest
+uv run --with coverage==7.10.7 coverage report --show-missing
+```
+
+A separate Python 3.13 job resolves Pipecat 1.17.0 on PRs, pushes and release
+checks. The weekly run uses the latest compatible version instead. Both use
+the local fake server and leave the committed lockfile unchanged. Keep the
+minimum in [CI](.github/workflows/ci.yml) aligned with `pyproject.toml`.
+
 To run the formatter and linter on every commit, install the pre-commit hooks.
 
 ```sh

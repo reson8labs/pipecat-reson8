@@ -7,11 +7,12 @@ pip install pipecat-reson8
 export RESON8_API_KEY=...   # from console.reson8.dev
 ```
 
-Requires Python 3.11 or later and Pipecat 1.17 or later. Tested with Pipecat v1.19.0 on Python 3.11 to 3.14.
+Requires Python 3.11 or later and Pipecat 1.17 through 1.x. Tested with Pipecat v1.19.0 on Python 3.11 to 3.14.
 
 ## Quick start
 
 ```python
+from pipecat.pipeline.pipeline import Pipeline
 from pipecat_reson8 import Reson8STTService
 
 stt = Reson8STTService(enable_eager_end_of_turn=True)
@@ -24,6 +25,13 @@ pipeline = Pipeline(
 Reson8 decides when the user starts and stops talking, and the service tells the user aggregator to follow it, so the pipeline needs no VAD or turn analyzer.
 
 ## Try it locally (API key only)
+
+Run the examples from a checkout of this repository.
+
+```bash
+git clone https://github.com/reson8labs/pipecat-reson8.git
+cd pipecat-reson8
+```
 
 No LLM, TTS or other accounts: talk into your mic and watch Reson8 transcribe you, detect your turns and time them.
 
@@ -54,7 +62,15 @@ Options: `--language en` (or `nl,en`), `--phrases "Reson8,Pipecat"`, `--final 0.
 | Large or changing vocabularies (menus, product catalogs, names) | `Reson8Client.sync_custom_model()` | Custom models |
 | Browser or mobile clients that must not hold the API key | `Reson8Client.create_access_token()` and `token_provider=` | Auth |
 
-Each has a runnable example in [`examples/`](examples).
+### Run a voice agent
+
+Set `RESON8_API_KEY`, `OPENAI_API_KEY` and `CARTESIA_API_KEY` in your environment or a local `.env` file. Start the agent and open [the local client](http://localhost:7860/client).
+
+```bash
+uv run --extra examples examples/01_voice_agent.py
+```
+
+The [web agent](examples/01_voice_agent.py), [phone agent](examples/02_phone_agent.py) and [VAD-driven agent](examples/07_vad_driven_turns.py) share the same pipeline. The [live captions](examples/03_live_captions.py), [custom vocabulary](examples/04_custom_vocabulary.py) and [post-call transcript](examples/05_post_call_transcript.py) examples only need a Reson8 key. The vocabulary example updates a model in your account.
 
 ## Models
 
@@ -162,7 +178,13 @@ Also: `create_custom_model`, `list_custom_models`, `get_custom_model`, `delete_c
 | `token_provider=async_fn` | Where the API key must not be present. Called on every connection, so reconnects get a fresh token |
 | `access_token` | A fixed token. It expires after 10 minutes, so prefer `token_provider` |
 | `base_url` or `RESON8_BASE_URL` | Regional endpoints (enterprise) or self-hosted. Default is `api.reson8.dev`, processed in the EU |
-| `self_hosted=True` | No authentication. Phrases and custom models are rejected, since self-hosted doesn't support them |
+| `self_hosted=True` | Ignores `RESON8_API_KEY`. Explicit credentials still work for authenticated gateways. Phrases and custom models are unsupported. |
+
+Use HTTPS or WSS when sending credentials. Plain HTTP and WS with credentials work only on localhost and loopback IPs. Unauthenticated self-hosted endpoints can use HTTP on a trusted network.
+
+The [local token server](examples/06_browser_token_server.py) exchanges a separate `RESON8_DEMO_TOKEN` for a short-lived access token at `POST /reson8-token`. Keep both secrets out of client code. Before deploying, replace the demo credential with your application's session authentication and enforce per-user limits across workers.
+
+The integration omits transcript text from turn and malformed-message logs. To record transcripts explicitly, register an `on_turn_end` or `on_transcript` handler. Review Pipecat tracing and application logs separately. The captions and microphone examples intentionally display text.
 
 ## Behavior
 

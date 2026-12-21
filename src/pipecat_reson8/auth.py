@@ -26,8 +26,8 @@ class Reson8Auth:
       always use a fresh token. Use this where the API key must not be present.
     - ``access_token``: a fixed access token. Tokens expire after 10 minutes,
       so a reconnect after that is refused; prefer ``token_provider``.
-    - ``self_hosted=True``: no authentication, for a self-hosted deployment
-      whose network controls access. ``RESON8_API_KEY`` isn't read.
+    - ``self_hosted=True``: ignore ``RESON8_API_KEY``. Explicit credentials
+      are still sent, for example to an authenticated gateway.
     """
 
     def __init__(
@@ -54,6 +54,11 @@ class Reson8Auth:
                 "Reson8 needs credentials: pass api_key=... or set RESON8_API_KEY, pass "
                 "token_provider=... or access_token=..., or set self_hosted=True"
             )
+
+    @property
+    def has_credentials(self) -> bool:
+        """Whether requests carry authorization, without calling a token provider."""
+        return bool(self._token_provider or self._access_token or self._api_key)
 
     @property
     def api_key(self) -> str | None:

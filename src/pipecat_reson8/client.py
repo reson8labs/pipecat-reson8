@@ -195,7 +195,7 @@ class Reson8Client:
             token_provider: Function returning a fresh access token.
             base_url: API base URL (a regional or self-hosted endpoint). Falls
                 back to ``RESON8_BASE_URL``, then ``https://api.reson8.dev``.
-            self_hosted: Target a self-hosted deployment: no authentication.
+            self_hosted: Ignore the environment API key. Explicit credentials still apply.
             session: An aiohttp session to reuse. The client creates and closes
                 its own otherwise.
             auth: Ready-made credentials, instead of the arguments above.
@@ -206,7 +206,7 @@ class Reson8Client:
             token_provider=token_provider,
             self_hosted=self_hosted,
         )
-        self._base_url = resolve_base_url(base_url)
+        self._base_url = resolve_base_url(base_url, authenticated=self._auth.has_credentials)
         self._session = session
         self._owns_session = session is None
 

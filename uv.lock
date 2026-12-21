@@ -2383,7 +2383,9 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
+    { name = "loguru" },
     { name = "pipecat-ai" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -2401,6 +2403,7 @@ try = [
 [package.dev-dependencies]
 dev = [
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
@@ -2411,18 +2414,21 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.9" },
     { name = "fastapi", marker = "extra == 'examples'" },
+    { name = "loguru", specifier = ">=0.7.3" },
     { name = "pipecat-ai", specifier = ">=1.17,<2" },
     { name = "pipecat-ai", extras = ["local"], marker = "extra == 'try'", specifier = ">=1.17,<2" },
     { name = "pipecat-ai", extras = ["openai", "cartesia", "silero", "webrtc", "runner"], marker = "extra == 'examples'", specifier = ">=1.17,<2" },
     { name = "python-dotenv", marker = "extra == 'examples'" },
     { name = "python-dotenv", marker = "extra == 'try'" },
     { name = "uvicorn", marker = "extra == 'examples'" },
+    { name = "websockets", specifier = ">=13.1" },
 ]
 provides-extras = ["try", "examples"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "fastapi", specifier = ">=0.168.3" },
+    { name = "httpx2", specifier = ">=2" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "ruff", specifier = ">=0.17.8" },

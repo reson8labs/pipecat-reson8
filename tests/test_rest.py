@@ -319,3 +319,38 @@ async def test_extra_allows_new_parameters_and_rejects_reserved_ones():
         await client.transcribe(b"audio", extra={"future_feature": True})
         assert len(rec.requests) == 1
         assert rec.requests[0]["query"]["future_feature"] == "true"
+
+
+@pytest.mark.parametrize("scheme", ["http", "ws"])
+def test_remote_plaintext_rejects_credentials_before_calling_provider(monkeypatch, scheme):
+    monkeypatch.setenv("RESON8_BASE_URL", f"{scheme}://gateway.example")
+    monkeypatch.setenv("RESON8_API_KEY", "cloud-key")
+    with pytest.raises(Reson8ConfigError, match="HTTPS"):
+        Reson8Client()
+    with pytest.raises(Reson8ConfigError, match="HTTPS"):
+        Reson8Client(self_hosted=True, api_key="gateway-key")
+    provider = AsyncMock()
+    with pytest.raises(Reson8ConfigError, match="HTTPS"):
+        Reson8PrerecordedSTTService(token_provider=provider)
+    provider.assert_not_called()
+
+
+async def test_self_hosted_ignores_environment_but_accepts_explicit_gateway_auth(monkeypatch):
+    monkeypatch.setenv("RESON8_API_KEY", "cloud-key")
+    local = Reson8Client(self_hosted=True, base_url="http://internal.example")
+    assert "Authorization" not in await local._auth.headers()
+    gateway = Reson8Client(
+        self_hosted=True, base_url="https://internal.example", api_key="explicit"
+    )
+    assert (await gateway._auth.headers())["Authorization"] == "ApiKey explicit"
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
+def test_authenticated_local_development(host):
+    assert Reson8Client(api_key="test", base_url=f"http://{host}:8765")
+
+
+@pytest.mark.parametrize("url", ["ftp://host", "https://user@host", "https://host?key=value"])
+def test_rejects_invalid_base_url(url):
+    with pytest.raises(Reson8ConfigError):
+        Reson8Client(base_url=url, api_key="test")

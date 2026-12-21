@@ -61,7 +61,7 @@ class Reson8STTMixin(STTService):
 
     def _setup_reson8(self, auth: Reson8Auth, base_url: str | None) -> None:
         self._auth = auth
-        self._base_url = resolve_base_url(base_url)
+        self._base_url = resolve_base_url(base_url, authenticated=self._auth.has_credentials)
         # A settings delta can arrive before the previous socket finishes
         # transcribing. Its last results still belong to its original language.
         self._connected_languages: list[str] | None = None

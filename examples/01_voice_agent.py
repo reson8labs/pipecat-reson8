@@ -44,7 +44,7 @@ async def bot(runner_args: RunnerArguments) -> None:
 
     @stt.event_handler("on_turn_end")
     async def on_turn_end(service: Reson8STTService, transcript: str) -> None:
-        logger.info(f"User: {transcript}")
+        logger.info("User turn complete")
 
     await run_agent(transport, stt)
 

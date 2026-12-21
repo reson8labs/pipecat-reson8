@@ -8,13 +8,14 @@
 
 import os
 from collections.abc import Iterable, Mapping
+from ipaddress import ip_address
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from loguru import logger
 from pipecat.transcriptions.language import Language
 
-from pipecat_reson8.models import DEFAULT_MODEL, get_model
+from pipecat_reson8.models import DEFAULT_MODEL, Reson8ConfigError, get_model
 
 DEFAULT_BASE_URL = "https://api.reson8.dev"
 API_PREFIX = "/v1"
@@ -77,9 +78,28 @@ def language_codes(
     return codes
 
 
-def resolve_base_url(base_url: str | None) -> str:
-    """Pick the API base URL, falling back to ``RESON8_BASE_URL``."""
-    return (base_url or os.getenv("RESON8_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def resolve_base_url(base_url: str | None, *, authenticated: bool) -> str:
+    """Check the target before reading tokens or opening a connection."""
+    url = (base_url or os.getenv("RESON8_BASE_URL") or DEFAULT_BASE_URL).strip()
+    if "://" not in url:
+        url = f"https://{url}"
+    parts = urlsplit(url)
+    if parts.scheme not in {"https", "wss", "http", "ws"} or not parts.hostname:
+        raise Reson8ConfigError("Use an HTTP(S) or WebSocket base URL with a hostname")
+    if parts.username is not None or parts.query or parts.fragment:
+        raise Reson8ConfigError("The base URL cannot contain credentials, a query or a fragment")
+    if authenticated and parts.scheme in {"http", "ws"} and not _is_loopback(parts.hostname):
+        raise Reson8ConfigError("Credentials require HTTPS or WSS outside localhost")
+    return parts.geturl().rstrip("/")
 
 
 def _swap_scheme(base_url: str, secure: str, plain: str) -> str:

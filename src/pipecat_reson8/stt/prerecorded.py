@@ -80,7 +80,7 @@ class Reson8PrerecordedSTTService(Reson8STTMixin, SegmentedSTTService):
             access_token: A fixed short-lived access token.
             token_provider: Function returning a fresh access token.
             base_url: API base URL, for a regional or self-hosted endpoint.
-            self_hosted: Target a self-hosted deployment: no authentication.
+            self_hosted: Ignore the environment API key. Explicit credentials still apply.
             sample_rate: Input sample rate. ``None`` uses the pipeline's rate.
             request_timeout: Seconds to wait for each segment's transcript.
             aiohttp_session: A session to reuse for requests.

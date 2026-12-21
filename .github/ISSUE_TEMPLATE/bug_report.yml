@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible problem with the Reson8 Pipecat integration.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Omit API keys, tokens, private URLs and real caller data.
+        Report security problems privately using [the security policy](https://github.com/reson8labs/pipecat-reson8/blob/main/SECURITY.md).
+  - type: textarea
+    id: versions
+    attributes:
+      label: Environment
+      description: Include the Python, pipecat-ai and pipecat-reson8 versions and operating system.
+    validations:
+      required: true
+  - type: dropdown
+    id: endpoint
+    attributes:
+      label: Endpoint
+      options:
+        - Turns
+        - Realtime
+        - Prerecorded
+        - Custom models
+        - Authentication
+        - Installation or other
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and audio format
+      placeholder: rumble-2, mono PCM at 16000 Hz
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal example with synthetic data, the expected result and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs
+      description: Remove authorization headers, audio, transcripts and identifying details.
+      render: text

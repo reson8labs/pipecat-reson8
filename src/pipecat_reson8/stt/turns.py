@@ -9,13 +9,10 @@
 import asyncio
 import json
 import time
-from collections.abc import AsyncGenerator
 from typing import Any
 
 from loguru import logger
 from pipecat.frames.frames import (
-    EndFrame,
-    ErrorFrame,
     Frame,
     InterimTranscriptionFrame,
     ProposedUserStartedSpeakingFrame,
@@ -24,24 +21,20 @@ from pipecat.frames.frames import (
     TranscriptionFrame,
     VADUserStoppedSpeakingFrame,
 )
-from pipecat.processors.frame_processor import FrameDirection, FrameProcessorSetup
-from pipecat.services.stt_service import WebsocketSTTService
+from pipecat.processors.frame_processor import FrameDirection
 from pipecat.transcriptions.language import Language
 from pipecat.turns.eager_end_of_turn_mixin import EagerEndOfTurnSTTServiceMixin
 from pipecat.turns.user_turn_strategies import ExternalUserTurnStrategies
 from pipecat.utils.time import time_now_iso8601
 from pipecat.utils.tracing.service_decorators import traced_stt
-from websockets.protocol import State
 
-from pipecat_reson8._wire import AudioBatcher, build_query, ws_url
 from pipecat_reson8.auth import TokenProvider
-from pipecat_reson8.errors import describe_refusal
 from pipecat_reson8.models import DEFAULT_MODEL, TURNS
-from pipecat_reson8.stt.base import Reson8STTMixin
 from pipecat_reson8.stt.settings import Reson8TurnsSTTSettings
+from pipecat_reson8.stt.websocket import Reson8WebsocketSTTService
 
 
-class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, WebsocketSTTService):
+class Reson8TurnsSTTService(EagerEndOfTurnSTTServiceMixin, Reson8WebsocketSTTService):
     """Reson8 streaming speech-to-text with built-in turn detection.
 
     The service for voice agents. Reson8 decides when the user starts and
@@ -83,9 +76,6 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
     _settings: Settings  # ty: ignore[incompatible-mutable-override]
     _ENDPOINT = TURNS
 
-    # How long to wait for Reson8 to close a turn after a flush on shutdown.
-    _FLUSH_TIMEOUT = 2.0
-
     def __init__(
         self,
         *,
@@ -112,7 +102,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
                 every connection.
             base_url: API base URL, for a regional or self-hosted endpoint.
                 Falls back to ``RESON8_BASE_URL``, then ``https://api.reson8.dev``.
-            self_hosted: Target a self-hosted deployment: no authentication.
+            self_hosted: Ignore the environment API key. Explicit credentials still apply.
             sample_rate: Sample rate sent to Reson8, e.g. 8000 for telephony.
                 ``None`` uses the pipeline's input rate.
             should_interrupt: Whether a user turn start interrupts the bot.
@@ -165,16 +155,10 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         self._vad_force_turn_endpoint = vad_force_turn_endpoint
         self._watchdog_min_timeout = watchdog_min_timeout
 
-        self._receive_task: asyncio.Task | None = None
-        self._watchdog_task: asyncio.Task | None = None
-        self._batcher = AudioBatcher()
-        self._last_send_time: float | None = None
-
         self._user_is_speaking = False
         self._candidate: dict[str, Any] | None = None
         self._turn_ended = asyncio.Event()
         self._turn_ended.set()
-        self._audio_since_flush = False
 
         self._register_event_handler("on_turn_start")
         self._register_event_handler("on_turn_end_candidate")
@@ -202,111 +186,10 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
     # Connection
     # ------------------------------------------------------------------
 
-    def _build_url(self) -> str:
-        query = build_query(
-            self._settings.to_options(),
-            encoding="pcm_s16le",
-            sample_rate=self.sample_rate,
-            channels=1,
-            default_details=True,
-        )
-        return ws_url(self._base_url, "/speech-to-text/turns", query)
-
-    def _is_open(self) -> bool:
-        return self._websocket is not None and self._websocket.state is State.OPEN
-
-    async def _send(self, message: bytes | str) -> None:
-        websocket = self._websocket
-        if websocket is None:
-            raise ConnectionError("Reson8 websocket not connected")
-        await websocket.send(message)
-
-    async def setup(self, setup: FrameProcessorSetup) -> None:
-        """Set up the service and connect."""
-        await super().setup(setup)
-        await self._connect()
-
-    async def stop(self, frame: EndFrame) -> None:
-        """Close the turn in progress so its transcript is delivered, then stop."""
-        await self._flush_and_wait()
-        await super().stop(frame)
-
-    async def _connect(self) -> None:
-        await super()._connect()
-        await self._connect_websocket()
-        if not self._receive_task:
-            self._receive_task = self.create_task(self._receive_task_handler(self._report_error))
-
-    async def _disconnect(self) -> None:
-        await super()._disconnect()
-        if self._receive_task:
-            await self.cancel_task(self._receive_task, timeout=2.0)
-            self._receive_task = None
-        if self._watchdog_task:
-            await self.cancel_task(self._watchdog_task, timeout=2.0)
-            self._watchdog_task = None
-        await self._disconnect_websocket()
-
-    async def _connect_websocket(self) -> None:
-        try:
-            if self._is_open():
-                return
-            self._user_is_speaking = False
-            self._candidate = None
-            self._batcher.clear()
-            self._audio_since_flush = False
-            self._finalize_requested = False
-            self._turn_ended.set()
-            url = self._build_url()
-            logger.debug(f"{self}: connecting to Reson8 ({self._settings.model})")
-            self._connected_languages = self._settings.to_options()["language"]
-            self._websocket = await self._websocket_connect(
-                url, additional_headers=await self._auth.headers()
-            )
-            await self._call_event_handler("on_connected")
-        except Exception as e:
-            message = describe_refusal(e) or f"Unable to connect to Reson8: {e}"
-            self._websocket = None
-            await self.push_error(error_msg=message, exception=e)
-            await self._call_event_handler("on_connection_error", message)
-
-    async def _disconnect_websocket(self) -> None:
-        try:
-            await self.stop_all_metrics()
-            if self._websocket:
-                logger.debug(f"{self}: disconnecting from Reson8")
-                await self._websocket.close()
-        except Exception as e:
-            await self.push_error(error_msg=f"Error closing Reson8 websocket: {e}", exception=e)
-        finally:
-            self._websocket = None
-            await self._call_event_handler("on_disconnected")
-
-    async def _on_settings_changed(self, changed: dict[str, Any]) -> None:
-        # Reson8 reads settings from the connection URL.
-        await self._request_reconnect()
-
-    # ------------------------------------------------------------------
-    # Audio
-    # ------------------------------------------------------------------
-
-    async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame | None, None]:
-        """Stream audio to Reson8. Results arrive on the receive loop."""
-        if self._is_open():
-            try:
-                self._audio_since_flush = True
-                for chunk in self._batcher.add(audio, self.sample_rate):
-                    await self._send(chunk)
-                self._last_send_time = time.monotonic()
-            except Exception as e:
-                yield ErrorFrame(error=f"Reson8 send failed: {e}")
-                return
-        yield None
-
-    async def _send_pending_audio(self) -> None:
-        pending = self._batcher.drain()
-        if pending:
-            await self._send(pending)
+    async def _reset_stream(self) -> None:
+        self._user_is_speaking = False
+        self._candidate = None
+        self._turn_ended.set()
 
     async def _watchdog_task_handler(self) -> None:
         """Send silence when audio stops mid-turn, so Reson8 can end the turn."""
@@ -368,22 +251,13 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
     # ------------------------------------------------------------------
 
     async def _receive_messages(self) -> None:
-        if not self._websocket:
+        if self._websocket is None:
             raise ConnectionError("Reson8 websocket not connected")
-        if not self._watchdog_task or self._watchdog_task.done():
-            self._watchdog_task = self.create_task(self._watchdog_task_handler())
+        watchdog = self.create_task(self._watchdog_task_handler())
         try:
-            async for message in self._websocket:
-                if not isinstance(message, str):
-                    continue
-                try:
-                    data = json.loads(message)
-                except json.JSONDecodeError:
-                    logger.warning(f"{self}: unparseable message: {message[:200]}")
-                    continue
-                if isinstance(data, dict):
-                    await self._handle_message(data)
+            await super()._receive_messages()
         finally:
+            await self.cancel_task(watchdog, timeout=2.0)
             # A turn lives in one connection, so it ends when the connection does.
             if not self._disconnecting:
                 await self._end_turn_cut_short()
@@ -396,8 +270,8 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
                 await self._on_turn_end_candidate(data)
             case "turn_end":
                 await self._on_turn_end()
-            case other:
-                logger.trace(f"{self}: ignoring message type {other!r}")
+            case _:
+                logger.trace(f"{self}: ignoring unknown message type")
 
     async def _on_turn_start(self) -> None:
         if self._user_is_speaking:
@@ -446,7 +320,7 @@ class Reson8TurnsSTTService(Reson8STTMixin, EagerEndOfTurnSTTServiceMixin, Webso
         self._clear_eager_end_of_turn()
         text = candidate.get("text") or ""
         language = self._frame_language(candidate.get("language"))
-        logger.debug(f"{self}: user stopped speaking: [{text}]")
+        logger.debug(f"{self}: user stopped speaking")
 
         self.confirm_finalize()
         if text:

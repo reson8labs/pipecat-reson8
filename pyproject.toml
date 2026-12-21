@@ -24,6 +24,8 @@ classifiers = [
 dependencies = [
     "pipecat-ai>=1.17,<2",
     "aiohttp>=3.9",
+    "loguru>=0.7.3",
+    "websockets>=13.1",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +47,7 @@ Changelog = "https://github.com/reson8labs/pipecat-reson8/blob/main/CHANGELOG.md
 [dependency-groups]
 dev = [
     "fastapi>=0.168.3",
+    "httpx2>=2",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",

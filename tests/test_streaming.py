@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fake_reson8 import fake_ws, send
+from loguru import logger
 from pipecat.frames.frames import (
     EagerTranscriptionFrame,
     ErrorFrame,
@@ -613,3 +614,55 @@ async def test_caption_settings_change_flushes_the_old_connection():
     assert [text for text, _ in transcripts(down)] == ["last caption"]
     assert of(down, TranscriptionFrame)[0].language == Language.EN
     assert query(rec, 1)["language"] == "de"
+
+
+@pytest.mark.parametrize("service", [Reson8TurnsSTTService, Reson8RealtimeSTTService])
+def test_streaming_rejects_plaintext_credentials(service):
+    with pytest.raises(Reson8ConfigError, match="WSS"):
+        service(base_url="ws://localhost.example", access_token="test")  # noqa: S106
+
+
+@pytest.mark.parametrize("service", [Reson8TurnsSTTService, Reson8RealtimeSTTService])
+async def test_malformed_messages_do_not_leak_text_or_break_stream(service):
+    async def script(ws, event, rec):
+        if event == ("audio", 1):
+            await ws.send("private malformed data")
+            await ws.send("[]")
+            await ws.send(b"binary")
+            if service is Reson8TurnsSTTService:
+                await send(ws, type="turn_start")
+                await send(ws, type="turn_end_candidate", text="private speech")
+                await send(ws, type="turn_end")
+            else:
+                await send(ws, type="transcript", text="private speech", is_final=True)
+        if event[0] == "control" and "id" in event[1]:
+            await send(ws, type="flush_confirmation", id=event[1]["id"])
+
+    logs = []
+    handler = logger.add(logs.append, level="TRACE", filter="pipecat_reson8")
+    try:
+        async with fake_ws(script) as (url, _):
+            stt = service(api_key="test", base_url=url)
+            down, _ = await run_test(stt, frames_to_send=[*audio(2), SleepFrame(sleep=0.2)])
+    finally:
+        logger.remove(handler)
+    assert [f.text for f in of(down, TranscriptionFrame)] == ["private speech"]
+    assert "ignoring malformed JSON" in "".join(logs)
+    assert "private" not in "".join(logs)
+
+
+async def test_turns_watchdog_drains_audio_and_stops_with_receive_loop():
+    async def script(ws, event, rec):
+        if event == ("audio", 1):
+            await send(ws, type="turn_start")
+        elif event == ("audio", 3):
+            await send(ws, type="turn_end_candidate", text="done")
+            await send(ws, type="turn_end")
+
+    async with fake_ws(script) as (url, rec):
+        stt = Reson8TurnsSTTService(api_key="test", base_url=url, watchdog_min_timeout=0.05)
+        down, _ = await run_test(stt, frames_to_send=[*audio(3), SleepFrame(sleep=0.4)])
+    # 30 ms of input followed by the watchdog's half-second of silence.
+    assert rec.audio_bytes == 3 * 320 + SR
+    assert transcripts(down) == [("done", True)]
+    assert stt._receive_task is None
