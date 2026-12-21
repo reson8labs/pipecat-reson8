@@ -19,6 +19,7 @@ from pipecat_reson8 import (
     Reson8ConfigError,
     Reson8Error,
     Reson8PrerecordedSTTService,
+    __version__,
     models_for,
 )
 from pipecat_reson8._wire import language_codes, to_reson8_language
@@ -57,6 +58,7 @@ async def test_prerecorded_service_flash_sends_only_supported_params():
     assert req["query"] == {"model": "rumble-2-flash", "language": "en"}
     assert req["body"][:4] == b"RIFF"  # segments go as WAV
     assert req["headers"]["Content-Type"] == "application/octet-stream"
+    assert req["headers"]["X-Reson8-Integration"] == f"pipecat:{__version__}"
     finals = of(down, TranscriptionFrame)
     assert [f.text for f in finals] == ["turn the lights on"]
     assert finals[0].finalized
