@@ -52,7 +52,7 @@ jobs:
               echo "::warning::Failed to minimize comment $node_id"
           done
 
-      - uses: anthropics/claude-code-action@v1.0.296
+      - uses: anthropics/claude-code-action@v1.0.298
         timeout-minutes: 15
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
