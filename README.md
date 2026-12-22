@@ -1,5 +1,9 @@
 # pipecat-reson8
 
+[![CI](https://github.com/reson8labs/pipecat-reson8/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/reson8labs/pipecat-reson8/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/pipecat-reson8)](https://pypi.org/project/pipecat-reson8/)
+[![BSD 2-Clause license](https://img.shields.io/pypi/l/pipecat-reson8)](https://github.com/reson8labs/pipecat-reson8/blob/main/LICENSE)
+
 [Reson8](https://www.reson8.dev) speech-to-text for [Pipecat](https://github.com/pipecat-ai/pipecat): server-side turn detection for voice agents, realtime transcription with speaker labels, per-utterance transcription, and the REST API for recordings and custom vocabulary.
 
 ```bash
