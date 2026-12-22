@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/reson8labs/pipecat-reson8/compare/v0.2.0...v0.2.1) (2026-12-22)
+
+
+### Documentation
+
+* add README badges ([#11](https://github.com/reson8labs/pipecat-reson8/issues/11)) ([581b96b](https://github.com/reson8labs/pipecat-reson8/commit/581b96b97bb6c146496c8815b19dcdb11e0a826f))
+
 ## [0.2.0](https://github.com/reson8labs/pipecat-reson8/compare/v0.1.0...v0.2.0) (2026-12-21)
 
 
